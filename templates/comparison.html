@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>策略对比 - 光储微电网能量管理系统</title>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Microsoft YaHei', sans-serif;
+            background: #f5f7fa;
+            color: #333;
+        }
+        
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+        
+        .header h1 { font-size: 2.5em; margin-bottom: 10px; }
+        
+        .nav {
+            background: white;
+            padding: 15px;
+            display: flex;
+            justify-content: center;
+            gap: 20px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+        }
+        
+        .nav a {
+            color: #667eea;
+            text-decoration: none;
+            padding: 10px 25px;
+            border-radius: 25px;
+            transition: all 0.3s;
+        }
+        
+        .nav a:hover, .nav a.active {
+            background: #667eea;
+            color: white;
+        }
+        
+        .container {
+            max-width: 1600px;
+            margin: 0 auto;
+            padding: 30px;
+        }
+        
+        .control-panel {
+            background: white;
+            border-radius: 16px;
+            padding: 30px;
+            margin-bottom: 30px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.08);
+        }
+        
+        .btn {
+            padding: 15px 40px;
+            border: none;
+            border-radius: 10px;
+            font-size: 1.1em;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+        
+        .btn:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(0,0,0,0.15); }
+        .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+        
+        .comparison-cards {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 25px;
+            margin-bottom: 30px;
+        }
+        
+        .compare-card {
+            background: white;
+            border-radius: 16px;
+            padding: 30px;
+            text-align: center;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.08);
+        }
+        
+        .compare-card.rl { border-top: 5px solid #3498db; }
+        .compare-card.rule { border-top: 5px solid #95a5a6; }
+        .compare-card.savings { border-top: 5px solid #27ae60; }
+        
+        .compare-label { color: #6c757d; font-size: 1em; margin-bottom: 10px; }
+        .compare-value { font-size: 2.5em; font-weight: bold; color: #2c3e50; }
+        .compare-unit { font-size: 0.5em; color: #6c757d; }
+        
+        .chart-container {
+            background: white;
+            border-radius: 16px;
+            padding: 25px;
+            margin-bottom: 25px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.08);
+        }
+        
+        .chart { height: 400px; }
+        
+        .stats-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+        }
+        
+        .stats-table th, .stats-table td {
+            padding: 15px;
+            text-align: center;
+            border-bottom: 1px solid #e9ecef;
+        }
+        
+        .stats-table th {
+            background: #f8f9fa;
+            font-weight: 600;
+            color: #2c3e50;
+        }
+        
+        .stats-table tr:hover { background: #f8f9fa; }
+        
+        .better { color: #27ae60; font-weight: bold; }
+        .worse { color: #e74c3c; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>⚖️ 策略对比</h1>
+        <p>强化学习 vs 规则策略 性能对比分析</p>
+    </div>
+    
+    <nav class="nav">
+        <a href="/">🏠 首页</a>
+        <a href="/training">🎯 训练监控</a>
+        <a href="/visualization">📊 可视化分析</a>
+        <a href="/comparison" class="active">⚖️ 策略对比</a>
+    </nav>
+    
+    <div class="container">
+        <!-- 控制面板 -->
+        <div class="control-panel">
+            <h2 style="margin-bottom: 20px;">🎮 对比设置</h2>
+            <div style="display: flex; gap: 20px; align-items: center; flex-wrap: wrap;">
+                <div>
+                    <label>测试次数:</label>
+                    <input type="number" id="nRunsInput" value="5" min="1" max="20" 
+                           style="padding: 10px; border-radius: 8px; border: 2px solid #e9ecef; margin-left: 10px; width: 80px;">
+                </div>
+                <button class="btn" id="compareBtn" onclick="runComparison()">▶️ 开始对比</button>
+            </div>
+        </div>
+        
+        <!-- 对比结果卡片 -->
+        <div class="comparison-cards" id="resultCards" style="display: none;">
+            <div class="compare-card rl">
+                <div class="compare-label">强化学习 (RL)</div>
+                <div class="compare-value" id="rlCost">--<span class="compare-unit">元</span></div>
+                <div style="color: #6c757d; margin-top: 10px;">平均运行成本</div>
+            </div>
+            
+            <div class="compare-card rule">
+                <div class="compare-label">规则策略 (Rule)</div>
+                <div class="compare-value" id="ruleCost">--<span class="compare-unit">元</span></div>
+                <div style="color: #6c757d; margin-top: 10px;">平均运行成本</div>
+            </div>
+            
+            <div class="compare-card savings">
+                <div class="compare-label">成本节省</div>
+                <div class="compare-value" id="savings">--<span class="compare-unit">%</span></div>
+                <div style="color: #6c757d; margin-top: 10px;">RL相比Rule节省</div>
+            </div>
+        </div>
+        
+        <!-- 详细统计 -->
+        <div class="chart-container" id="statsContainer" style="display: none;">
+            <h3 style="margin-bottom: 20px;">📊 详细统计对比</h3>
+            <table class="stats-table">
+                <thead>
+                    <tr>
+                        <th>指标</th>
+                        <th>强化学习 (RL)</th>
+                        <th>规则策略 (Rule)</th>
+                        <th>差异</th>
+                    </tr>
+                </thead>
+                <tbody id="statsTableBody">
+                </tbody>
+            </table>
+        </div>
+        
+        <!-- 成本分布对比 -->
+        <div class="chart-container">
+            <h3 style="margin-bottom: 15px;">📈 成本分布对比</h3>
+            <div id="costChart" class="chart"></div>
+        </div>
+        
+        <!-- SOC曲线对比 -->
+        <div class="chart-container">
+            <h3 style="margin-bottom: 15px;">🔋 SOC变化对比</h3>
+            <div id="socChart" class="chart"></div>
+        </div>
+        
+        <!-- 功率调度对比 -->
+        <div class="chart-container">
+            <h3 style="margin-bottom: 15px;">⚡ 功率调度对比</h3>
+            <div id="powerChart" class="chart"></div>
+        </div>
+    </div>
+    
+    <script>
+        const API_BASE = '/api';
+        let costChart, socChart, powerChart;
+        
+        document.addEventListener('DOMContentLoaded', function() {
+            initCharts();
+        });
+        
+        function initCharts() {
+            costChart = echarts.init(document.getElementById('costChart'));
+            socChart = echarts.init(document.getElementById('socChart'));
+            powerChart = echarts.init(document.getElementById('powerChart'));
+            
+            window.addEventListener('resize', () => {
+                costChart.resize();
+                socChart.resize();
+                powerChart.resize();
+            });
+        }
+        
+        async function runComparison() {
+            const btn = document.getElementById('compareBtn');
+            const nRuns = document.getElementById('nRunsInput').value;
+            
+            btn.disabled = true;
+            btn.textContent = '⏳ 对比中...';
+            
+            try {
+                const response = await fetch(`${API_BASE}/compare`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({n_runs: parseInt(nRuns)})
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    displayComparison(data.comparison);
+                }
+            } catch (error) {
+                console.error('对比失败:', error);
+                alert('对比失败: ' + error.message);
+            } finally {
+                btn.disabled = false;
+                btn.textContent = '▶️ 开始对比';
+            }
+        }
+        
+        function displayComparison(comparison) {
+            // 显示结果卡片
+            document.getElementById('resultCards').style.display = 'grid';
+            document.getElementById('statsContainer').style.display = 'block';
+            
+            // 更新卡片
+            document.getElementById('rlCost').innerHTML = 
+                comparison.rl.mean_cost.toFixed(2) + '<span class="compare-unit">元</span>';
+            document.getElementById('ruleCost').innerHTML = 
+                comparison.rule.mean_cost.toFixed(2) + '<span class="compare-unit">元</span>';
+            
+            const savingsEl = document.getElementById('savings');
+            savingsEl.innerHTML = comparison.savings.toFixed(1) + '<span class="compare-unit">%</span>';
+            savingsEl.style.color = comparison.savings > 0 ? '#27ae60' : '#e74c3c';
+            
+            // 更新统计表格
+            const tbody = document.getElementById('statsTableBody');
+            tbody.innerHTML = `
+                <tr>
+                    <td>平均成本</td>
+                    <td class="better">${comparison.rl.mean_cost.toFixed(2)} 元</td>
+                    <td>${comparison.rule.mean_cost.toFixed(2)} 元</td>
+                    <td class="${comparison.savings > 0 ? 'better' : 'worse'}">
+                        ${comparison.savings > 0 ? '↓' : '↑'} ${Math.abs(comparison.savings).toFixed(1)}%
+                    </td>
+                </tr>
+                <tr>
+                    <td>成本标准差</td>
+                    <td>${comparison.rl.std_cost.toFixed(2)}</td>
+                    <td>${comparison.rule.std_cost.toFixed(2)}</td>
+                    <td>${comparison.rl.std_cost < comparison.rule.std_cost ? '更稳定' : '波动大'}</td>
+                </tr>
+                <tr>
+                    <td>最低成本</td>
+                    <td>${comparison.rl.min_cost.toFixed(2)} 元</td>
+                    <td>${comparison.rule.min_cost.toFixed(2)} 元</td>
+                    <td>-</td>
+                </tr>
+                <tr>
+                    <td>最高成本</td>
+                    <td>${comparison.rl.max_cost.toFixed(2)} 元</td>
+                    <td>${comparison.rule.max_cost.toFixed(2)} 元</td>
+                    <td>-</td>
+                </tr>
+            `;
+            
+            // 更新图表
+            updateCostChart(comparison);
+            updateSOCChart(comparison);
+            updatePowerChart(comparison);
+        }
+        
+        function updateCostChart(comparison) {
+            const rlCosts = comparison.rl.runs.map(r => r.total_cost);
+            const ruleCosts = comparison.rule.runs.map(r => r.total_cost);
+            
+            costChart.setOption({
+                tooltip: {trigger: 'axis'},
+                legend: {data: ['强化学习', '规则策略']},
+                grid: {left: '3%', right: '4%', bottom: '3%', containLabel: true},
+                xAxis: {type: 'category', data: rlCosts.map((_, i) => '测试' + (i+1))},
+                yAxis: {type: 'value', name: '成本 (元)'},
+                series: [
+                    {
+                        name: '强化学习',
+                        type: 'bar',
+                        data: rlCosts,
+                        itemStyle: {color: '#3498db'}
+                    },
+                    {
+                        name: '规则策略',
+                        type: 'bar',
+                        data: ruleCosts,
+                        itemStyle: {color: '#95a5a6'}
+                    }
+                ]
+            });
+        }
+        
+        function updateSOCChart(comparison) {
+            // 取第一次运行的SOC曲线
+            const rlHistory = comparison.rl.runs[0].history;
+            const ruleHistory = comparison.rule.runs[0].history;
+            
+            const hours = rlHistory.map(h => h.hour + ':00');
+            
+            socChart.setOption({
+                tooltip: {trigger: 'axis'},
+                legend: {data: ['强化学习 SOC', '规则策略 SOC']},
+                grid: {left: '3%', right: '4%', bottom: '3%', containLabel: true},
+                xAxis: {type: 'category', data: hours},
+                yAxis: {type: 'value', name: 'SOC (%)', min: 0, max: 100},
+                series: [
+                    {
+                        name: '强化学习 SOC',
+                        type: 'line',
+                        data: rlHistory.map(h => (h.soc * 100).toFixed(1)),
+                        smooth: true,
+                        itemStyle: {color: '#3498db'}
+                    },
+                    {
+                        name: '规则策略 SOC',
+                        type: 'line',
+                        data: ruleHistory.map(h => (h.soc * 100).toFixed(1)),
+                        smooth: true,
+                        itemStyle: {color: '#95a5a6'}
+                    }
+                ]
+            });
+        }
+        
+        function updatePowerChart(comparison) {
+            const rlHistory = comparison.rl.runs[0].history;
+            const ruleHistory = comparison.rule.runs[0].history;
+            
+            const hours = rlHistory.map(h => h.hour + ':00');
+            
+            powerChart.setOption({
+                tooltip: {trigger: 'axis'},
+                legend: {data: ['RL-光伏', 'RL-负荷', 'RL-电池', 'Rule-电池']},
+                grid: {left: '3%', right: '4%', bottom: '3%', containLabel: true},
+                xAxis: {type: 'category', data: hours},
+                yAxis: {type: 'value', name: '功率 (kW)'},
+                series: [
+                    {
+                        name: 'RL-光伏',
+                        type: 'line',
+                        data: rlHistory.map(h => h.pv.toFixed(1)),
+                        itemStyle: {color: '#f1c40f'}
+                    },
+                    {
+                        name: 'RL-负荷',
+                        type: 'line',
+                        data: rlHistory.map(h => h.load.toFixed(1)),
+                        itemStyle: {color: '#e74c3c'}
+                    },
+                    {
+                        name: 'RL-电池',
+                        type: 'bar',
+                        data: rlHistory.map(h => h.power),
+                        itemStyle: {color: '#3498db'},
+                        barGap: '10%'
+                    },
+                    {
+                        name: 'Rule-电池',
+                        type: 'bar',
+                        data: ruleHistory.map(h => h.power),
+                        itemStyle: {color: '#95a5a6'},
+                        barGap: '10%'
+                    }
+                ]
+            });
+        }
+    </script>
+</body>
+</html>

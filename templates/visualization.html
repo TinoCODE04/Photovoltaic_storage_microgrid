@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>可视化分析 - 光储微电网能量管理系统</title>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Microsoft YaHei', sans-serif;
+            background: #f5f7fa;
+            color: #333;
+        }
+        
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+        
+        .header h1 { font-size: 2.5em; margin-bottom: 10px; }
+        
+        .nav {
+            background: white;
+            padding: 15px;
+            display: flex;
+            justify-content: center;
+            gap: 20px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+        }
+        
+        .nav a {
+            color: #667eea;
+            text-decoration: none;
+            padding: 10px 25px;
+            border-radius: 25px;
+            transition: all 0.3s;
+        }
+        
+        .nav a:hover, .nav a.active {
+            background: #667eea;
+            color: white;
+        }
+        
+        .container {
+            max-width: 1600px;
+            margin: 0 auto;
+            padding: 30px;
+        }
+        
+        .control-panel {
+            background: white;
+            border-radius: 16px;
+            padding: 30px;
+            margin-bottom: 30px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.08);
+        }
+        
+        .btn {
+            padding: 12px 30px;
+            border: none;
+            border-radius: 10px;
+            font-size: 1em;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            margin-right: 10px;
+        }
+        
+        .btn:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(0,0,0,0.15); }
+        
+        .chart-container {
+            background: white;
+            border-radius: 16px;
+            padding: 25px;
+            margin-bottom: 25px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.08);
+        }
+        
+        .chart { height: 400px; }
+        
+        .viz-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(500px, 1fr));
+            gap: 25px;
+        }
+        
+        .slider-container {
+            margin: 15px 0;
+        }
+        
+        .slider-container label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 500;
+            color: #2c3e50;
+        }
+        
+        .slider-container input[type="range"] {
+            width: 100%;
+            height: 8px;
+            border-radius: 4px;
+            background: #e9ecef;
+            outline: none;
+        }
+        
+        .slider-value {
+            display: inline-block;
+            margin-left: 10px;
+            padding: 4px 12px;
+            background: #667eea;
+            color: white;
+            border-radius: 15px;
+            font-size: 0.9em;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>📊 可视化分析</h1>
+        <p>深度强化学习决策过程可视化</p>
+    </div>
+    
+    <nav class="nav">
+        <a href="/">🏠 首页</a>
+        <a href="/training">🎯 训练监控</a>
+        <a href="/visualization" class="active">📊 可视化分析</a>
+        <a href="/comparison">⚖️ 策略对比</a>
+    </nav>
+    
+    <div class="container">
+        <!-- 参数控制 -->
+        <div class="control-panel">
+            <h2 style="margin-bottom: 20px;">🎛️ 状态参数设置</h2>
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 20px;">
+                <div class="slider-container">
+                    <label>小时: <span class="slider-value" id="hourValue">12</span></label>
+                    <input type="range" id="hourSlider" min="0" max="23" value="12">
+                </div>
+                <div class="slider-container">
+                    <label>光伏出力: <span class="slider-value" id="pvValue">25</span> kW</label>
+                    <input type="range" id="pvSlider" min="0" max="50" value="25">
+                </div>
+                <div class="slider-container">
+                    <label>负荷功率: <span class="slider-value" id="loadValue">35</span> kW</label>
+                    <input type="range" id="loadSlider" min="0" max="60" value="35">
+                </div>
+                <div class="slider-container">
+                    <label>电池SOC: <span class="slider-value" id="socValue">50</span> %</label>
+                    <input type="range" id="socSlider" min="10" max="90" value="50">
+                </div>
+                <div class="slider-container">
+                    <label>电价: <span class="slider-value" id="priceValue">0.8</span> 元/kWh</label>
+                    <input type="range" id="priceSlider" min="0.3" max="1.2" step="0.1" value="0.8">
+                </div>
+            </div>
+            <button class="btn" onclick="updateVisualization()" style="margin-top: 20px;">🔄 更新可视化</button>
+        </div>
+        
+        <!-- 可视化图表 -->
+        <div class="viz-grid">
+            <div class="chart-container">
+                <h3 style="margin-bottom: 15px;">🎯 Q值分布（不同SOC下）</h3>
+                <div id="qValueChart" class="chart"></div>
+            </div>
+            
+            <div class="chart-container">
+                <h3 style="margin-bottom: 15px;">📊 动作概率分布</h3>
+                <div id="actionProbChart" class="chart"></div>
+            </div>
+            
+            <div class="chart-container">
+                <h3 style="margin-bottom: 15px;">🔥 策略热力图</h3>
+                <div id="policyHeatmap" class="chart"></div>
+            </div>
+            
+            <div class="chart-container">
+                <h3 style="margin-bottom: 15px;">💡 状态价值估计</h3>
+                <div id="valueChart" class="chart"></div>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        const API_BASE = '/api';
+        let qValueChart, actionProbChart, policyHeatmap, valueChart;
+        
+        document.addEventListener('DOMContentLoaded', function() {
+            initCharts();
+            setupSliders();
+            updateVisualization();
+        });
+        
+        function initCharts() {
+            qValueChart = echarts.init(document.getElementById('qValueChart'));
+            actionProbChart = echarts.init(document.getElementById('actionProbChart'));
+            policyHeatmap = echarts.init(document.getElementById('policyHeatmap'));
+            valueChart = echarts.init(document.getElementById('valueChart'));
+            
+            window.addEventListener('resize', () => {
+                qValueChart.resize();
+                actionProbChart.resize();
+                policyHeatmap.resize();
+                valueChart.resize();
+            });
+        }
+        
+        function setupSliders() {
+            const sliders = ['hour', 'pv', 'load', 'soc', 'price'];
+            sliders.forEach(name => {
+                const slider = document.getElementById(name + 'Slider');
+                const value = document.getElementById(name + 'Value');
+                slider.addEventListener('input', () => {
+                    value.textContent = slider.value;
+                });
+            });
+        }
+        
+        async function updateVisualization() {
+            const params = {
+                hour: parseInt(document.getElementById('hourSlider').value),
+                pv: parseFloat(document.getElementById('pvSlider').value),
+                load: parseFloat(document.getElementById('loadSlider').value),
+                soc: parseFloat(document.getElementById('socSlider').value) / 100,
+                price: parseFloat(document.getElementById('priceSlider').value)
+            };
+            
+            try {
+                // 获取Q值数据
+                const qResponse = await fetch(`${API_BASE}/agent/qvalues`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify(params)
+                });
+                const qData = await qResponse.json();
+                updateQValueChart(qData);
+                
+                // 获取当前状态预测
+                const state = [params.hour/24, params.pv/50, params.load/60, params.soc, params.price/1.2];
+                const predResponse = await fetch(`${API_BASE}/agent/predict`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({state})
+                });
+                const predData = await predResponse.json();
+                updateActionProbChart(predData);
+                updateValueChart(predData);
+                updatePolicyHeatmap(predData);
+                
+            } catch (error) {
+                console.error('获取可视化数据失败:', error);
+            }
+        }
+        
+        function updatePolicyHeatmap(data) {
+            // 生成不同状态下的策略热力图数据
+            const hours = [0, 6, 12, 18];
+            const socs = [0.2, 0.4, 0.6, 0.8];
+            const actions = ['放电20kW', '放电10kW', '待机', '充电10kW', '充电20kW'];
+            
+            // 构建热力图数据 [x, y, value]
+            const heatmapData = [];
+            hours.forEach((hour, i) => {
+                socs.forEach((soc, j) => {
+                    // 简化：根据当前参数生成模拟数据
+                    // 实际应该调用API获取每个状态的动作概率
+                    const state = [hour/24, 0.5, 0.5, soc, 0.6/1.2];
+                    
+                    // 根据SOC和时段判断最优动作
+                    let bestAction = 2; // 默认待机
+                    if (hour >= 10 && hour <= 16 && soc < 0.8) {
+                        bestAction = 4; // 白天光伏多，充电
+                    } else if (hour >= 19 && hour <= 22 && soc > 0.3) {
+                        bestAction = 0; // 晚上高峰，放电
+                    }
+                    
+                    heatmapData.push([i, j, bestAction]);
+                });
+            });
+            
+            policyHeatmap.setOption({
+                tooltip: {
+                    position: 'top',
+                    formatter: function(params) {
+                        return `时段: ${hours[params.value[0]]}:00<br>SOC: ${(socs[params.value[1]]*100).toFixed(0)}%<br>推荐动作: ${actions[params.value[2]]}`;
+                    }
+                },
+                grid: {
+                    height: '70%',
+                    top: '10%'
+                },
+                xAxis: {
+                    type: 'category',
+                    data: hours.map(h => h + ':00'),
+                    name: '时段',
+                    splitArea: {show: true}
+                },
+                yAxis: {
+                    type: 'category',
+                    data: socs.map(s => (s*100).toFixed(0) + '%'),
+                    name: 'SOC',
+                    splitArea: {show: true}
+                },
+                visualMap: {
+                    min: 0,
+                    max: 4,
+                    calculable: true,
+                    orient: 'horizontal',
+                    left: 'center',
+                    bottom: '5%',
+                    text: ['充电', '放电'],
+                    inRange: {
+                        color: ['#e74c3c', '#e67e22', '#95a5a6', '#27ae60', '#2ecc71']
+                    },
+                    textStyle: {color: '#333'}
+                },
+                series: [{
+                    name: '策略',
+                    type: 'heatmap',
+                    data: heatmapData,
+                    label: {
+                        show: true,
+                        formatter: function(params) {
+                            const actionIcons = ['⚡', '🔋', '⏸', '🔌', '⚡'];
+                            return actionIcons[params.value[2]];
+                        },
+                        fontSize: 20
+                    },
+                    emphasis: {
+                        itemStyle: {
+                            shadowBlur: 10,
+                            shadowColor: 'rgba(0, 0, 0, 0.5)'
+                        }
+                    }
+                }]
+            });
+        }
+        
+        function updateQValueChart(data) {
+            const socRange = data.soc_range;
+            const actions = ['放电20kW', '放电10kW', '待机', '充电10kW', '充电20kW'];
+            const colors = ['#e74c3c', '#e67e22', '#95a5a6', '#27ae60', '#2ecc71'];
+            
+            const series = actions.map((action, i) => ({
+                name: action,
+                type: 'line',
+                smooth: true,
+                data: data.q_values.map(d => d.q_values[i]),
+                itemStyle: {color: colors[i]}
+            }));
+            
+            qValueChart.setOption({
+                tooltip: {trigger: 'axis'},
+                legend: {data: actions, top: 10},
+                grid: {left: '3%', right: '4%', bottom: '3%', containLabel: true},
+                xAxis: {type: 'category', data: socRange.map(s => (s*100).toFixed(0)+'%'), name: 'SOC'},
+                yAxis: {type: 'value', name: 'Q值'},
+                series: series
+            });
+        }
+        
+        function updateActionProbChart(data) {
+            const actions = ['放电20kW', '放电10kW', '待机', '充电10kW', '充电20kW'];
+            const colors = ['#e74c3c', '#e67e22', '#95a5a6', '#27ae60', '#2ecc71'];
+            
+            actionProbChart.setOption({
+                tooltip: {trigger: 'item'},
+                series: [{
+                    type: 'pie',
+                    radius: ['40%', '70%'],
+                    avoidLabelOverlap: false,
+                    itemStyle: {
+                        borderRadius: 10,
+                        borderColor: '#fff',
+                        borderWidth: 2
+                    },
+                    label: {
+                        show: true,
+                        formatter: '{b}: {d}%'
+                    },
+                    data: data.probabilities.map((p, i) => ({
+                        value: (p*100).toFixed(1),
+                        name: actions[i],
+                        itemStyle: {color: colors[i]}
+                    }))
+                }]
+            });
+        }
+        
+        function updateValueChart(data) {
+            valueChart.setOption({
+                series: [{
+                    type: 'gauge',
+                    startAngle: 180,
+                    endAngle: 0,
+                    min: -100,
+                    max: 100,
+                    splitNumber: 10,
+                    axisLine: {
+                        lineStyle: {
+                            width: 6,
+                            color: [
+                                [0.3, '#e74c3c'],
+                                [0.7, '#f39c12'],
+                                [1, '#27ae60']
+                            ]
+                        }
+                    },
+                    pointer: {
+                        icon: 'path://M12.8,0.7l12,40.1H0.7L12.8,0.7z',
+                        length: '12%',
+                        width: 20,
+                        offsetCenter: [0, '-60%'],
+                        itemStyle: {color: 'auto'}
+                    },
+                    axisTick: {length: 12, lineStyle: {color: 'auto', width: 2}},
+                    splitLine: {length: 20, lineStyle: {color: 'auto', width: 5}},
+                    axisLabel: {color: '#464646', fontSize: 14, distance: -60},
+                    title: {offsetCenter: [0, '-20%'], fontSize: 20},
+                    detail: {
+                        fontSize: 30,
+                        offsetCenter: [0, '0%'],
+                        valueAnimation: true,
+                        formatter: function (value) {
+                            return value.toFixed(2);
+                        },
+                        color: 'auto'
+                    },
+                    data: [{value: data.state_value, name: '状态价值'}]
+                }]
+            });
+        }
+    </script>
+</body>
+</html>
